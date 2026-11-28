@@ -1,0 +1,52 @@
+# Runs checks.sh, the review gate's checks (vibe-kit skill review-gate), on every
+# PR to main and to ui-batch. checks.sh is the one list of what is checked, so a
+# change to a check is a change to that file.
+#
+# Before this, nothing ran the tests of a PR: daily-feed-update.yml only runs
+# the scheduled job. The push guard also keeps the box for an agent's own merge
+# when the default branch has checks and the PR has none. The gate merges a UI
+# PR into ui-batch, so PRs to that branch need the check too.
+#
+# pull_request only: the scheduled job pushes its feeds.json commit straight to
+# main, and this workflow never runs on a push, so it cannot slow or block that
+# job. main has no branch protection, and this check is not a required one.
+#
+# No secrets: the job reads none, and its token can only read the repo. npm ci
+# downloads the packages; checks.sh itself reaches no network service. The
+# GitHub runner has ruby, which checks.sh uses to parse the workflow YAML.
+name: Checks
+
+on:
+  pull_request:
+    branches: [main, ui-batch]
+
+permissions:
+  contents: read
+
+# A new push to a PR makes the previous run irrelevant.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      # Three packages have install scripts, and the checks need none of them:
+      # core-js (a banner), fsevents (macOS only) and secp256k1 (a native
+      # build for @hiveio/dhive, which no code imports since 2026-10-23).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: checks.sh
+        run: bash checks.sh

@@ -13,6 +13,7 @@ MusicL Playlist Updater is an automated RSS feed monitoring and musicL (podcast)
 npm run dev              # Watch mode with auto-reload
 npm start                # Show CLI help
 npm test                 # Run tests (Node test runner for src/**/*.test.js)
+bash checks.sh           # The review gate's checks (offline, about 2 s); CI runs it on every PR. See "Review gate"
 
 # CLI operations
 npm start start          # Start the automatic monitor/scheduler
@@ -139,3 +140,93 @@ When adding a new feed, three things must be done for the daily CI to pick it up
 3. **Seed an initial playlist XML in the target repo** (`docs/{playlistId}.xml`) — the daily script's `discoverPlaylists()` only matches feeds that already have an XML file in `docs/`, and it requires a `<podcast:txt purpose="source-feed">` tag in the XML to extract the RSS URL. Without this, the feed silently gets skipped even if it's in `FEEDS.md`
 
 **Important**: Use `npm start check-feed <id>` (with GitHub sync enabled) or the daily CI with `FORCE_UPDATE=true` to generate the seed playlist. Both use `RSSPlaylistGenerator` which always produces the correct remoteItem-only format. Never manually create seed playlists with `<item>` tags — there is no full-items code path and the system only extracts `<podcast:remoteItem>` entries from existing playlists.
+
+## Review gate
+
+**`checks.sh` gates every agent merge** (vibe-kit skill `review-gate`; the gate runs the copy on
+`main`). Its steps: `deps` (Node 24, `node_modules` against `package-lock.json`), `syntax`
+(`node --check` on every tracked `.js`, `bash -n` on every `.sh`; no script is run), `test` (`npm test`;
+it fails on a tracked `*.test.js` that the sh-expanded `src/**/*.test.js` misses, on 0 tests, and on
+any fail, skip, todo or cancel: no test here needs the network or a key), `xml` (every tracked `.xml`
+is well-formed with sax, the parser xml2js uses, and in the form of its medium; then a playlist that
+`generateMusicLXML` and both podcastL aggregators build in process from text with `& < > " '`:
+well-formed, remoteItem-only, the text back as written, the publisher back-link right before
+`<podcast:medium>`, and no source-feed in a podcastL playlist), `config` (every tracked JSON parses;
+in `src/config/feeds.json` the ids, playlistIds and UUID `playlistGuid`s are unique, `piFeedId` is a
+positive integer, and `rssUrl` and `playlistImageUrl` hold no `& < > " '`), `secrets` (a secret name in
+`config*.json`, `src/config/*.json`, the tracked `.env` and `env.example` holds `""` or a
+`your_*_here` placeholder only; no GitHub token, nsec, PEM key, Hive WIF key or literal PI key in any
+tracked text file; it prints names, never values), `workflows` (YAML parses with ruby's Psych; jobs
+and steps; each `uses:` names a version, not a branch; no `pull_request_target`; no secret in a
+`pull_request` workflow) and `clean` (no step writes into the worktree; `logs/` is left out, because
+`src/utils/logger.js` makes it on import). About 2 s, warm or on a first run. On macOS it blocks
+outbound traffic **and DNS** with `sandbox-exec`, and it unsets the GitHub, pusher, Hive and PI names,
+`FORCE_UPDATE` and every `GIT_*` variable. It never runs a script that fetches a feed or writes to
+GitHub: `scripts/daily-update.js`, `npm run update`/`build`, the `update-*-rss.js` scripts, the two
+aggregator wrappers, `test-podping`, `check-feed` and the old sandbox scripts (they write
+`test-playlists/` and `data/`). `test-playlists/HGH-music-playlist-TEST.xml` is a 2025-09 fixture in
+the legacy `<item>` form; the `xml` step names it and checks only its form, so any other musicL file
+with an `<item>` fails. `.github/workflows/checks.yml` runs the same file on every PR to `main` and
+to `ui-batch`. A new worktree needs `npm ci` before the gate, and the machine needs Node 24 and
+`ruby` on `PATH` (macOS has `/usr/bin/ruby`, and the GitHub runner has ruby). The Ubuntu sandbox
+had Node 22 and no ruby on 2026-11-28, so the gate fails there at `deps`: run it on the Mac mini.
+
+**The scheduled job does not wait for the gate.** It never runs `checks.sh`, and `checks.yml` runs on
+`pull_request` only, so the bot's daily push of `src/config/feeds.json` to `main` starts no check.
+`main` has no branch protection: do not make the check a required one, or the bot's push fails.
+`checks.sh` reads `feeds.json` only for its form, never its dates or last-episode guids. A bot commit
+that adds a feed from `FEEDS.md` with an `&` in its `rssUrl` makes the `config` step fail on `main`:
+`generateMusicLXML` writes `rssUrl`, `playlistImageUrl` and the show's own `<link>` without escaping,
+so that playlist is invalid XML anyway. The show's `<link>` comes from the live feed, which
+`checks.sh` does not read.
+
+**A merge to `main` is a production change.** The next scheduled run (07:00 UTC, which GitHub starts
+hours late) or a `workflow_dispatch` runs the merged code with the `TOKEN` secret: it rewrites the
+musicL playlists in `ChadFarrow/chadf-musicl-playlists`, notifies Podcast Index and sends PodPings to
+Hive, and nobody reviews that run. So these are on the approver's escalate list, even when the route
+sets no flag:
+
+- `.github/workflows/`: the schedule, the secrets the job gets and its push to `main` (the route sets
+  the `deploy` flag).
+- `scripts/daily-update.js` and the code it calls: what gets published, and when a build refuses (on
+  2026-10-24 a build with no RSS pairs pushed flowgnar with 0 of its 256 tracks, #19).
+- A hand edit of `src/config/feeds.json`: a new `rssUrl` is a new fetch target, and a `playlistGuid`
+  is a playlist's identity in Podcast Index (never change one, #7).
+- `PUBLISHER_FEED`, the `<podcast:guid>` constants of the two aggregators, and `piFeedId` values.
+- `package.json` and `package-lock.json`: the job runs `npm ci` with install scripts.
+- `checks.sh`, `checks.yml` and the `review-routes` block below.
+
+Hot spots in `git log` (the bot's `Auto-update` commits left out): `RSSPlaylistGenerator.js` (the
+stable guid #7, the publisher back-link #16, preserved tracks #19, `&` escaped once),
+`SmallGroupPlaylistAggregator.js` (#4, #5, #14), `CommunityPlaylistAggregator.js` (no source-feed
+#11, push only on a change #10), `scripts/daily-update.js`, and `PodcastIndexNotify.js` and
+`PodPing.js` (#8, #9).
+
+`route.mjs` reads this block from `main` only, on top of vibe-kit's path-word defaults. The defaults
+already send `.github/workflows/`, `package.json`, `.env`, `env.example`, `src/config/feeds*.json`,
+`src/utils/xml.js`, every `.xml`, and names with `rss`, `feed` or `podping` (`update-*-rss.js`,
+`pull-github-feeds.js`, `scripts/test-podping.js`) to reviewer-security. They miss the rest of this
+repo, because a camelCase name splits into other words (`RSSPlaylistGenerator.js` gives `rssplaylist`,
+`PodPing.js` gives `pod` and `ping`): `music-playlist-updater.js`, `scripts/daily-update.js`,
+`config-production.json`, `GitHubSync.js` and most services. The block adds every file that fetches a
+feed or a page, writes playlist XML, holds the GitHub token, sends a PodPing or a PI notify, the
+config, env and `.gitignore` files (`.gitignore` keeps `config.json` and `.env.local` out of git), the
+playlist XML (V4V value blocks, the publisher feed) and the gate's own input. It has no ui or ux key:
+the repo has no page or template.
+
+```review-routes
+{
+  "security": [
+    ".github/workflows/**", "checks.sh",
+    "src/index.js", "src/config/**", "config*.json", ".env*", "env.example", ".gitignore",
+    "src/services/RSSPlaylistGenerator.js", "src/services/RSSMonitor.js",
+    "src/services/SmallGroupPlaylistAggregator.js", "src/services/CommunityPlaylistAggregator.js",
+    "src/services/PlaylistUpdater.js", "src/services/PodcastIndexNotify.js", "src/services/PodPing.js",
+    "src/services/GitHubSync.js", "src/services/PlaylistDiscovery.js", "src/services/PlaylistMonitor.js",
+    "src/utils/xml.js", "scripts/**",
+    "add-*.js", "build-*.js", "create-*.js", "download-*.js", "move-*.js", "music-*.js",
+    "pull-*.js", "restore-*.js", "setup-*.js", "test-*.js", "update-*.js",
+    "*.xml"
+  ]
+}
+```
