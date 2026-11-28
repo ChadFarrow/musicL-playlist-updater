@@ -11,6 +11,10 @@
 #
 # Set up a new worktree once (it downloads, so this file never runs it):
 #   npm ci
+# It also needs Node 24 and ruby on PATH (the workflows step parses YAML with
+# ruby's Psych). macOS has /usr/bin/ruby, and the GitHub runner has ruby. The
+# Ubuntu sandbox had Node 22 and no ruby on 2026-11-28, so the gate fails there
+# at deps: run it on the Mac mini, or install both (sudo apt install ruby).
 #
 # The scheduled job (.github/workflows/daily-feed-update.yml) never runs this
 # file, and this file never runs the job's code against a real feed. The job

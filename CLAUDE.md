@@ -167,7 +167,9 @@ aggregator wrappers, `test-podping`, `check-feed` and the old sandbox scripts (t
 `test-playlists/` and `data/`). `test-playlists/HGH-music-playlist-TEST.xml` is a 2025-09 fixture in
 the legacy `<item>` form; the `xml` step names it and checks only its form, so any other musicL file
 with an `<item>` fails. `.github/workflows/checks.yml` runs the same file on every PR to `main` and
-to `ui-batch`. A new worktree needs `npm ci` before the gate.
+to `ui-batch`. A new worktree needs `npm ci` before the gate, and the machine needs Node 24 and
+`ruby` on `PATH` (macOS has `/usr/bin/ruby`, and the GitHub runner has ruby). The Ubuntu sandbox
+had Node 22 and no ruby on 2026-11-28, so the gate fails there at `deps`: run it on the Mac mini.
 
 **The scheduled job does not wait for the gate.** It never runs `checks.sh`, and `checks.yml` runs on
 `pull_request` only, so the bot's daily push of `src/config/feeds.json` to `main` starts no check.
@@ -202,7 +204,7 @@ stable guid #7, the publisher back-link #16, preserved tracks #19, `&` escaped o
 
 `route.mjs` reads this block from `main` only, on top of vibe-kit's path-word defaults. The defaults
 already send `.github/workflows/`, `package.json`, `.env`, `env.example`, `src/config/feeds*.json`,
-`src/utils/xml.js`, every `.xml`, and names with `rss` or `feed` (`update-*-rss.js`,
+`src/utils/xml.js`, every `.xml`, and names with `rss`, `feed` or `podping` (`update-*-rss.js`,
 `pull-github-feeds.js`, `scripts/test-podping.js`) to reviewer-security. They miss the rest of this
 repo, because a camelCase name splits into other words (`RSSPlaylistGenerator.js` gives `rssplaylist`,
 `PodPing.js` gives `pod` and `ping`): `music-playlist-updater.js`, `scripts/daily-update.js`,
