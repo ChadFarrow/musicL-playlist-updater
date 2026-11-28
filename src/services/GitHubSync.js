@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { logger } from '../utils/logger.js';
 import { USER_AGENT } from '../utils/userAgent.js';
+import { decodeXmlEntities } from '../utils/xml.js';
 
 export class GitHubSync {
   constructor(token, owner, repo, branch = 'main') {
@@ -321,9 +322,11 @@ export class GitHubSync {
       // Extract playlistId from filename
       const playlistId = fileName.replace('.xml', '');
 
-      // Extract RSS feed URL from podcast:txt tag
+      // Extract RSS feed URL from podcast:txt tag. Decoded: the generator
+      // escapes it, and this URL is the next build's fetch target ("&amp;" in a
+      // query would name another feed) and a new feed's rssUrl in feeds.json.
       const sourceFeedMatch = xmlContent.match(/<podcast:txt\s+purpose=["']source-(?:feed|rss)["']>([^<]+)<\/podcast:txt>/i);
-      const rssUrl = sourceFeedMatch ? sourceFeedMatch[1].trim() : null;
+      const rssUrl = sourceFeedMatch ? decodeXmlEntities(sourceFeedMatch[1].trim()) : null;
 
       if (!rssUrl) {
         logger.debug(`No source RSS feed found in ${fileName}`);
@@ -345,7 +348,7 @@ export class GitHubSync {
       const author = authorMatch ? authorMatch[1] : 'ChadFarrow';
 
       const imageMatch = xmlContent.match(/<image>[\s\S]*?<url>([^<]+)<\/url>[\s\S]*?<\/image>/);
-      const imageUrl = imageMatch ? imageMatch[1] : '';
+      const imageUrl = imageMatch ? decodeXmlEntities(imageMatch[1]) : '';
 
       return {
         playlistId,
