@@ -152,13 +152,14 @@ is well-formed with sax, the parser xml2js uses, and in the form of its medium; 
 `generateMusicLXML` and both podcastL aggregators build in process from text with `& < > " '`:
 well-formed, remoteItem-only, the text back as written, the publisher back-link right before
 `<podcast:medium>`, and no source-feed in a podcastL playlist; then a playlist that `generateMusicLXML`
-builds from the fixed feed config below, with `&` in `rssUrl`, `playlistImageUrl` and the show link:
-`<link>`, the source-feed text, `<image><url>` and the track's `feedURL` back as written), `config`
-(every tracked JSON parses; in `src/config/feeds.json` the ids, playlistIds and UUID `playlistGuid`s are
-unique, `piFeedId` is a positive integer, and `rssUrl` and `playlistImageUrl` are http(s) URLs with no
-space and no `< > " '`; `&` passes since 2026-11-29; the same check runs on two fixed configs in
-`checks.sh`: the one with `&` in its URLs must pass, and each case of the other must give exactly the
-one problem it names), `secrets` (a secret name in
+builds from the fixed feed config below, with `&` and `'` in `rssUrl`, `playlistImageUrl` and the show
+link: well-formed, and `<link>`, the source-feed text, `<image><url>` and the track's `feedURL` back as
+written), `config` (every tracked JSON parses; in `src/config/feeds.json` the ids, playlistIds and UUID
+`playlistGuid`s are unique, `piFeedId` is a positive integer, and `rssUrl` and `playlistImageUrl` are
+http(s) URLs with no space and no `< > "`; `&` and `'` pass since 2026-11-29; the same check runs on two
+fixed configs in `checks.sh`: the one with `&` and `'` in its URLs must pass, and each case of the other
+must give exactly the one problem it names, with a case of its own for a space, `<`, `>` and `"` in
+each URL), `secrets` (a secret name in
 `config*.json`, `src/config/*.json`, the tracked `.env` and `env.example` holds `""` or a
 `your_*_here` placeholder only; no GitHub token, nsec, PEM key, Hive WIF key or literal PI key in any
 tracked text file; it prints names, never values), `workflows` (YAML parses with ruby's Psych; jobs
@@ -180,11 +181,11 @@ had Node 22 and no ruby on 2026-11-28, so the gate fails there at `deps`: run it
 `pull_request` only, so the bot's daily push of `src/config/feeds.json` to `main` starts no check.
 `main` has no branch protection: do not make the check a required one, or the bot's push fails.
 `checks.sh` reads `feeds.json` only for its form, never its dates or last-episode guids. A bot commit
-that adds a feed from `FEEDS.md` with an `&` in its `rssUrl` passes the `config` step. Until
-2026-11-29 it failed there (Chad: "relax the & rule"): the rule dated from before #25 (2026-11-28),
-when `generateMusicLXML` wrote `rssUrl`, `playlistImageUrl` and the show's own `<link>` without
-escaping. A space, `<`, `>`, `"` or `'` in either URL still fails the step. `'` is legal in a URL and
-stays refused as before; dropping it is a change to `checks.sh` (escalate list).
+that adds a feed from `FEEDS.md` with an `&` or a `'` in its `rssUrl` passes the `config` step. Until
+2026-11-29 it failed there (Chad: "relax the & rule", then "musicl ': allow"): the rule dated from
+before #25 (2026-11-28), when `generateMusicLXML` wrote `rssUrl`, `playlistImageUrl` and the show's own
+`<link>` without escaping. Both are legal in a URL, and `escapeXml` writes them as `&amp;` and
+`&apos;`. A space, `<`, `>` or `"` in either URL still fails the step: none of them is legal in a URL.
 
 **A merge to `main` is a production change.** The next scheduled run (07:00 UTC, which GitHub starts
 hours late) or a `workflow_dispatch` runs the merged code with the `TOKEN` secret: it rewrites the
