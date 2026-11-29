@@ -54,25 +54,27 @@
 #                 <podcast:medium>, episode markers, and no source-feed tag in a
 #                 podcastL playlist. Then generateMusicLXML builds from the
 #                 fixed feed config that the config step passes (FIXED below:
-#                 & in rssUrl and playlistImageUrl) and a show link with &, once
-#                 with the link and once without: <link>, the source-feed text
-#                 and <image><url> come back as written. No network: the
+#                 & and ' in rssUrl and playlistImageUrl) and a show link with
+#                 & and ', once with the link and once without: the result is
+#                 well-formed, and <link>, the source-feed text, <image><url>
+#                 and the track's feedURL come back as written. No network: the
 #                 builders get their data as arguments.
 #   5. config     every tracked *.json parses. src/config/feeds.json: rssFeeds is
 #                 a list; each feed has an id, a playlistId, and an http(s)
 #                 rssUrl; ids, playlistIds and playlistGuids are unique; a
 #                 playlistGuid is a UUID, a piFeedId a positive integer;
 #                 settings.monitorMode is a known mode. rssUrl and
-#                 playlistImageUrl hold no space and no < > " ' (not legal in a
-#                 URL, except ', which stays refused as before). & passes: it is
+#                 playlistImageUrl hold no space and no < > " (not legal in a
+#                 URL, RFC 3986). & and ' pass (since 2026-11-29): both are
 #                 legal in a URL, and generateMusicLXML escapes every value it
 #                 writes since #25 (2026-11-28); the xml step proves it on the
 #                 FIXED config. A feed that the bot adds from FEEDS.md may have
 #                 no playlistGuid, no piFeedId and a null lastChecked; that
 #                 passes. The same check runs on the two FIXED configs: the
-#                 "pass" one (& in both URLs) must give no error, and each feed
-#                 of the "fail" one must give exactly the one error it names, so
-#                 a check that stops working FAILS here.
+#                 "pass" one (& and ' in both URLs) must give no error, and each
+#                 feed of the "fail" one (a space, <, > and " in each URL, one
+#                 case each) must give exactly the one error it names, so a
+#                 check that stops working FAILS here.
 #      secrets    no secret in a tracked file. In config*.json, src/config/*.json,
 #                 the tracked .env and env.example, a key or name that holds a
 #                 secret (token, secret, password, bearer, api key, private or
@@ -293,12 +295,14 @@ if [ $rc -ne 0 ]; then echo "npm test exited $rc."; exit $rc; fi
 SH
 
 # FIXED: fixed feed configs for the config and xml steps. "pass" is a
-# feeds.json with & in rssUrl and playlistImageUrl: the config step must
+# feeds.json with & and ' in rssUrl and playlistImageUrl: the config step must
 # accept it, and the xml step builds a playlist from its first feed and
 # showLink. "fail" lists cases, each with the one problem the config step must
 # report for it ("expect", a feed field); config.mjs gives each case an
-# id, a playlistId and an rssUrl unless the case sets its own. Its mode is
-# wrong too, so settings.monitorMode must be reported once.
+# id, a playlistId and an rssUrl (with & and ') unless the case sets its own.
+# A space, <, > and " each have a case of their own in each URL, so each one
+# stays refused by itself. Its mode is wrong too, so settings.monitorMode must
+# be reported once.
 cat >"$tmp/fixed-feeds.json" <<'JSON'
 {
   "pass": {
@@ -306,27 +310,31 @@ cat >"$tmp/fixed-feeds.json" <<'JSON'
     "rssFeeds": [
       {
         "id": "amp-show", "name": "Amp Show",
-        "rssUrl": "https://example.com/feed.php?id=7&format=rss",
+        "rssUrl": "https://example.com/o'brien/feed.php?id=7&format=rss",
         "playlistId": "amp-show-music-playlist",
         "playlistGuid": "5c1d1a5e-8f0e-4f3b-9a51-2f2b6f9d7c11", "piFeedId": 1234567,
         "playlistTitle": "Amp Show Music Playlist", "playlistDescription": "Every track from Amp Show",
         "playlistAuthor": "ChadF",
-        "playlistImageUrl": "https://example.com/art.png?w=3000&h=3000",
+        "playlistImageUrl": "https://example.com/o'brien/art.png?w=3000&h=3000",
         "enabled": true, "lastChecked": "2026-11-28T07:00:00.000Z", "lastEpisodeGuid": null,
         "checkIntervalMinutes": 1440
       },
-      { "id": "bot-added", "rssUrl": "https://example.org/rss?a=1&b=2", "playlistId": "bot-added-music-playlist", "lastChecked": null }
+      { "id": "bot-added", "rssUrl": "https://example.org/rss?a=1&b=it's", "playlistId": "bot-added-music-playlist", "lastChecked": null }
     ]
   },
-  "showLink": "https://example.com/show?season=2&episode=5",
+  "showLink": "https://example.com/o'brien/show?season=2&episode=5",
   "fail": {
     "settings": { "monitorMode": "bogus" },
     "cases": [
       { "expect": null, "id": "base", "playlistId": "base-music-playlist", "playlistGuid": "0f6d3f8e-6a55-4c1e-8a7c-3b2d1e0f9a88", "piFeedId": 1 },
       { "expect": "rssUrl", "rssUrl": "https://example.com/my feed.xml" },
       { "expect": "rssUrl", "rssUrl": "ftp://example.com/feed.xml" },
-      { "expect": "rssUrl", "rssUrl": "https://example.com/feed<1>.xml" },
-      { "expect": "rssUrl", "rssUrl": "https://example.com/it's.xml" },
+      { "expect": "rssUrl", "rssUrl": "https://example.com/feed<1.xml" },
+      { "expect": "rssUrl", "rssUrl": "https://example.com/feed>1.xml" },
+      { "expect": "rssUrl", "rssUrl": "https://example.com/feed\"1.xml" },
+      { "expect": "playlistImageUrl", "playlistImageUrl": "https://example.com/my art.png" },
+      { "expect": "playlistImageUrl", "playlistImageUrl": "https://example.com/art<1.png" },
+      { "expect": "playlistImageUrl", "playlistImageUrl": "https://example.com/art>1.png" },
       { "expect": "playlistImageUrl", "playlistImageUrl": "https://example.com/art\".png" },
       { "expect": "playlistGuid", "playlistGuid": "not-a-uuid" },
       { "expect": "playlistGuid", "playlistGuid": "0f6d3f8e-6a55-4c1e-8a7c-3b2d1e0f9a88" },
@@ -478,15 +486,18 @@ const { RSSPlaylistGenerator, PUBLISHER_FEED } = await load("src/services/RSSPla
   }
 }
 
-// The FIXED feed config that the config step passes (& in rssUrl and
-// playlistImageUrl) and a show link with &. generateMusicLXML escapes each
-// value once (#25), so a reader gets each back as written. With no show link,
-// <link> is the rssUrl; a track with no feedURL of its own gets the rssUrl.
+// The FIXED feed config that the config step passes (& and ' in rssUrl and
+// playlistImageUrl) and a show link with & and '. generateMusicLXML escapes
+// each value once (#25), so the result is well-formed and a reader gets each
+// back as written. With no show link, <link> is the rssUrl; a track with no
+// feedURL of its own gets the rssUrl.
 {
   const fixed = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const feedConfig = fixed.pass.rssFeeds[0];
-  if (![feedConfig.rssUrl, feedConfig.playlistImageUrl, fixed.showLink].every((v) => typeof v === "string" && v.includes("&"))) {
-    errors.push("FIXED: rssUrl, playlistImageUrl or showLink has no &, so the & case is not tested.");
+  for (const c of ["&", "'"]) {
+    if (![feedConfig.rssUrl, feedConfig.playlistImageUrl, fixed.showLink].every((v) => typeof v === "string" && v.includes(c))) {
+      errors.push(`FIXED: rssUrl, playlistImageUrl or showLink has no ${c}, so the ${c} case is not tested.`);
+    }
   }
   for (const link of [fixed.showLink, undefined]) {
     const where = `generateMusicLXML from the FIXED feed config, ${link ? "with" : "without"} a show link`;
@@ -532,7 +543,7 @@ for (const [where, xml, itemGuid] of podcastL) {
   const r = kids(ch, "podcast:remoteItem")[0];
   if (r?.attrs.itemGuid !== itemGuid) bad(`itemGuid came back as ${JSON.stringify(r?.attrs.itemGuid)}, not as written`);
 }
-console.log(`generated: musicL from generateMusicLXML (fixed text, and the FIXED feed config with & in its URLs), podcastL from both aggregators, each parsed and checked.`);
+console.log(`generated: musicL from generateMusicLXML (fixed text, and the FIXED feed config with & and ' in its URLs), podcastL from both aggregators, each parsed and checked.`);
 
 if (errors.length) { for (const e of errors) console.error(e); process.exit(1); }
 console.log("XML: all well-formed and in the form of their medium.");
@@ -550,11 +561,11 @@ for (const f of files) {
 console.log(`JSON: ${files.length} tracked file(s) parse${errors.length ? ", except the ones below" : ""}.`);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// An http(s) URL with no space and no < > " ': they are not legal in a URL
-// (RFC 3986), except ', which stays refused as before. & is legal, and since
-// #25 (2026-11-28) generateMusicLXML escapes rssUrl and playlistImageUrl, so
-// a URL with & passes (the xml step proves it on the FIXED config).
-const URL_OK = /^https?:\/\/[^\s<>"']+$/;
+// An http(s) URL with no space and no < > ": they are not legal in a URL
+// (RFC 3986). & and ' are legal (sub-delims), and since #25 (2026-11-28)
+// generateMusicLXML escapes rssUrl and playlistImageUrl, so a URL with & or '
+// passes (since 2026-11-29; the xml step proves it on the FIXED config).
+const URL_OK = /^https?:\/\/[^\s<>"]+$/;
 const MODES = ["rss", "playlist", "rss-to-playlist"];
 
 // The form of one feeds.json object. Each problem starts with
@@ -572,8 +583,8 @@ function feedProblems(cfg) {
     if (!f || typeof f !== "object") { bad(`${at} is not an object.`); return; }
     if (typeof f.id !== "string" || !f.id) bad(`${at}: no id.`);
     if (typeof f.playlistId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f.playlistId)) bad(`${at}: playlistId ${JSON.stringify(f.playlistId)} is not a file-name-safe id.`);
-    if (typeof f.rssUrl !== "string" || !URL_OK.test(f.rssUrl)) bad(`${at}: rssUrl is not an http(s) URL without spaces or < > " '.`);
-    if (f.playlistImageUrl != null && f.playlistImageUrl !== "" && !URL_OK.test(f.playlistImageUrl)) bad(`${at}: playlistImageUrl is not an http(s) URL without spaces or < > " '.`);
+    if (typeof f.rssUrl !== "string" || !URL_OK.test(f.rssUrl)) bad(`${at}: rssUrl is not an http(s) URL without spaces or < > ".`);
+    if (f.playlistImageUrl != null && f.playlistImageUrl !== "" && !URL_OK.test(f.playlistImageUrl)) bad(`${at}: playlistImageUrl is not an http(s) URL without spaces or < > ".`);
     if (f.playlistGuid != null && !(typeof f.playlistGuid === "string" && UUID.test(f.playlistGuid))) bad(`${at}: playlistGuid is not a UUID.`);
     if (f.piFeedId != null && !(Number.isInteger(Number(f.piFeedId)) && Number(f.piFeedId) > 0 && /^\d+$/.test(String(f.piFeedId)))) bad(`${at}: piFeedId is not a positive integer.`);
     if (f.lastChecked != null && Number.isNaN(Date.parse(f.lastChecked))) bad(`${at}: lastChecked is not a date.`);
@@ -597,19 +608,21 @@ if (cfg) {
   if (Array.isArray(cfg.rssFeeds)) console.log(`${path}: ${r.feeds} feed(s), ${r.guids} with a playlistGuid, mode ${cfg.settings?.monitorMode}.`);
 }
 
-// The FIXED configs (checks.sh). The pass config, with & in its URLs, must
-// give no problem. Each fail case must give exactly the one problem it
+// The FIXED configs (checks.sh). The pass config, with & and ' in its URLs,
+// must give no problem. Each fail case must give exactly the one problem it
 // names, and nothing else may come up: a check that stops working FAILS here.
 const fixed = JSON.parse(readFileSync(process.argv[2], "utf8"));
 {
   const r = feedProblems(fixed.pass);
-  for (const p of r.problems) errors.push(`FIXED pass config (& in its URLs) is refused: ${p}`);
-  const amp = fixed.pass.rssFeeds.flatMap((f) => [f.rssUrl, f.playlistImageUrl]).filter((v) => typeof v === "string" && v.includes("&"));
-  if (amp.length < 2) errors.push("FIXED pass config: fewer than 2 URLs with &, so the & case is not tested.");
+  for (const p of r.problems) errors.push(`FIXED pass config (& and ' in its URLs) is refused: ${p}`);
+  const urls = fixed.pass.rssFeeds.flatMap((f) => [f.rssUrl, f.playlistImageUrl]).filter((v) => typeof v === "string");
+  for (const c of ["&", "'"]) {
+    if (urls.filter((v) => v.includes(c)).length < 2) errors.push(`FIXED pass config: fewer than 2 URLs with ${c}, so the ${c} case is not tested.`);
+  }
 }
 {
   const cases = fixed.fail.cases;
-  const feeds = cases.map(({ expect, ...f }, i) => ({ id: `case-${i}`, playlistId: `case-${i}-music-playlist`, rssUrl: `https://example.com/case-${i}?a=1&b=2`, ...f }));
+  const feeds = cases.map(({ expect, ...f }, i) => ({ id: `case-${i}`, playlistId: `case-${i}-music-playlist`, rssUrl: `https://example.com/case-${i}?a=1&b='2'`, ...f }));
   const { problems } = feedProblems({ settings: fixed.fail.settings, rssFeeds: feeds });
   const want = ["settings.monitorMode "];
   feeds.forEach((f, i) => { if (cases[i].expect) want.push(`rssFeeds[${i}] (${f.id}): ${cases[i].expect} `); });
@@ -618,7 +631,7 @@ const fixed = JSON.parse(readFileSync(process.argv[2], "utf8"));
     if (n !== 1) errors.push(`FIXED fail config: ${n} problem(s) start with "${w.trim()}", not 1. The config check no longer refuses it.`);
   }
   for (const p of problems) if (!want.some((w) => p.startsWith(w))) errors.push(`FIXED fail config: an unexpected problem: ${p}`);
-  console.log(`FIXED configs: the pass config (${fixed.pass.rssFeeds.length} feeds, & in their URLs) and ${want.length} expected problem(s) of the fail config, checked.`);
+  console.log(`FIXED configs: the pass config (${fixed.pass.rssFeeds.length} feeds, & and ' in their URLs) and ${want.length} expected problem(s) of the fail config, checked.`);
 }
 if (errors.length) { for (const e of errors) console.error(e); process.exit(1); }
 JS
