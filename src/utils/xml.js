@@ -13,6 +13,21 @@ export function escapeXml(text) {
 }
 
 /**
+ * Escaping for a value that is already XML text: one a regex read out of a
+ * feed or a published playlist. Only what is not valid XML yet is escaped: a
+ * "&" that starts no entity, "<" and '"'. Valid text stays byte for byte, so a
+ * rebuild writes a published value as it was and the value stays the key that
+ * matches its copy in the feed. escapeXml on such a value gives "&amp;amp;".
+ */
+export function escapeXmlKeepingEntities(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
  * Reverse of escapeXml, used when reading values back out of published XML so
  * they round-trip to their canonical (raw) form.
  */

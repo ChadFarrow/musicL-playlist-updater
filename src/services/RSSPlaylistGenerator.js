@@ -6,6 +6,7 @@ import { join } from 'path';
 import { extractChannelGuid } from './SmallGroupPlaylistAggregator.js';
 import { notifyPodcastIndex } from './PodcastIndexNotify.js';
 import { USER_AGENT } from '../utils/userAgent.js';
+import { escapeXmlKeepingEntities } from '../utils/xml.js';
 
 /**
  * The <podcast:guid> a musicL playlist is published under. It is the feed's
@@ -51,6 +52,15 @@ export const PUBLISHER_FEED = Object.freeze({
   rel: 'curator',
   url: 'https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/chadf-musicl-publisher.xml'
 });
+
+/**
+ * One track line, from guids a regex read out of the raw RSS or the published
+ * playlist. Those values are XML text already, so only what is not valid XML
+ * yet is escaped, and a valid value is written as it was read.
+ */
+function remoteItemLine(feedGuid, itemGuid) {
+  return `      <podcast:remoteItem feedGuid="${escapeXmlKeepingEntities(feedGuid)}" itemGuid="${escapeXmlKeepingEntities(itemGuid)}"/>`;
+}
 
 export class RSSPlaylistGenerator {
   constructor(config) {
@@ -294,7 +304,7 @@ export class RSSPlaylistGenerator {
 
           // Add track from RSS feed
           allRemoteItems.push({
-            xml: `      <podcast:remoteItem feedGuid="${pair.feedGuid}" itemGuid="${pair.itemGuid}"/>`,
+            xml: remoteItemLine(pair.feedGuid, pair.itemGuid),
             episodeTitle: episodeTitle,
             episodeIndex: pair.episodeIndex
           });
@@ -333,7 +343,7 @@ export class RSSPlaylistGenerator {
               if (existingItem) {
                 let normalizedXml = existingItem.xml.trim();
                 if (!normalizedXml.includes('feedGuid')) {
-                  normalizedXml = `      <podcast:remoteItem feedGuid="${existingItem.feedGuid}" itemGuid="${existingItem.itemGuid}"/>`;
+                  normalizedXml = remoteItemLine(existingItem.feedGuid, existingItem.itemGuid);
                 } else {
                   normalizedXml = `      ${normalizedXml}`;
                 }
@@ -346,7 +356,7 @@ export class RSSPlaylistGenerator {
                 existingEpisodes.push(pairItemGuid);
               } else {
                 allRemoteItems.push({
-                  xml: `      <podcast:remoteItem feedGuid="${pairFeedGuid}" itemGuid="${pairItemGuid}"/>`,
+                  xml: remoteItemLine(pairFeedGuid, pairItemGuid),
                   episodeTitle: null,
                   episodeIndex: -1
                 });
@@ -397,7 +407,7 @@ export class RSSPlaylistGenerator {
             }
             let normalizedXml = existingItem.xml.trim();
             if (!normalizedXml.includes('feedGuid')) {
-              normalizedXml = `      <podcast:remoteItem feedGuid="${existingItem.feedGuid}" itemGuid="${existingItem.itemGuid}"/>`;
+              normalizedXml = remoteItemLine(existingItem.feedGuid, existingItem.itemGuid);
             } else {
               normalizedXml = `      ${normalizedXml}`;
             }
@@ -522,7 +532,7 @@ export class RSSPlaylistGenerator {
         if (episode.remoteItem) {
           const feedURL = episode.remoteItem.feedURL || feedConfig.rssUrl;
           remoteItemObjects.push({
-            xml: `      <podcast:remoteItem feedGuid="${episode.remoteItem.feedGuid}"${feedURL ? ` feedURL="${feedURL}"` : ''} itemGuid="${episode.remoteItem.itemGuid}"/>`,
+            xml: `      <podcast:remoteItem feedGuid="${this.escapeXml(episode.remoteItem.feedGuid)}"${feedURL ? ` feedURL="${this.escapeXml(feedURL)}"` : ''} itemGuid="${this.escapeXml(episode.remoteItem.itemGuid)}"/>`,
             episodeTitle: episode.title,
             episodeIndex: i
           });
@@ -530,7 +540,7 @@ export class RSSPlaylistGenerator {
           // Otherwise, create a remote item from the episode guid
           const itemGuid = episode.guid || episode.link;
           remoteItemObjects.push({
-            xml: `      <podcast:remoteItem feedGuid="${feedGuid}" itemGuid="${itemGuid}"/>`,
+            xml: `      <podcast:remoteItem feedGuid="${this.escapeXml(feedGuid)}" itemGuid="${this.escapeXml(itemGuid)}"/>`,
             episodeTitle: episode.title,
             episodeIndex: i
           });
@@ -584,25 +594,29 @@ export class RSSPlaylistGenerator {
     // invalid XML, and a title read back from a published file is already
     // escaped, so escaping it as-is would give "&amp;amp;".
     const text = (value) => this.escapeXml(this.decodeXmlEntities(value));
+    // The URLs are raw values (feeds.json, rss-parser, and GitHubSync's
+    // discovery, which decodes what it reads back), so they are escaped once.
+    // Unescaped, one "&" in a show's link made the playlist invalid XML.
+    const url = (value) => this.escapeXml(value || '');
 
     return `<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
   <channel>
     <author>${text(feedConfig.playlistAuthor || 'ChadF')}</author>
     <title>${text(feedConfig.playlistTitle || '')}</title>
     <description>${text(feedConfig.playlistDescription || '')}</description>
-    <link>${feed.link || feedConfig.rssUrl || ''}</link>
-    <podcast:txt purpose="source-feed">${feedConfig.rssUrl}</podcast:txt>
+    <link>${url(feed.link || feedConfig.rssUrl)}</link>
+    <podcast:txt purpose="source-feed">${url(feedConfig.rssUrl)}</podcast:txt>
     <language>en</language>
     <pubDate>${pubDate}</pubDate>
     <lastBuildDate>${pubDate}</lastBuildDate>
     <image>
-      <url>${feedConfig.playlistImageUrl || feed.image?.url || ''}</url>
+      <url>${url(feedConfig.playlistImageUrl || feed.image?.url)}</url>
     </image>
     <podcast:publisher>
-      <podcast:remoteItem medium="publisher" rel="${PUBLISHER_FEED.rel}" feedGuid="${PUBLISHER_FEED.guid}" feedUrl="${PUBLISHER_FEED.url}"/>
+      <podcast:remoteItem medium="publisher" rel="${this.escapeXml(PUBLISHER_FEED.rel)}" feedGuid="${this.escapeXml(PUBLISHER_FEED.guid)}" feedUrl="${url(PUBLISHER_FEED.url)}"/>
     </podcast:publisher>
     <podcast:medium>musicL</podcast:medium>
-    <podcast:guid>${guid}</podcast:guid>
+    <podcast:guid>${this.escapeXml(guid)}</podcast:guid>
 ${groupedOutput.join('\n')}
   </channel>
 </rss>`;
@@ -618,7 +632,10 @@ ${groupedOutput.join('\n')}
 
   escapeXml(text) {
     if (!text) return '';
-    return text
+    // String(): a value rss-parser gives as an object (a <link> with
+    // attributes) is written as text, as before it was escaped, and does not
+    // throw and stop the feed's build.
+    return String(text)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
