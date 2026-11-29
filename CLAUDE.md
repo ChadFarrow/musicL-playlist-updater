@@ -151,9 +151,14 @@ any fail, skip, todo or cancel: no test here needs the network or a key), `xml` 
 is well-formed with sax, the parser xml2js uses, and in the form of its medium; then a playlist that
 `generateMusicLXML` and both podcastL aggregators build in process from text with `& < > " '`:
 well-formed, remoteItem-only, the text back as written, the publisher back-link right before
-`<podcast:medium>`, and no source-feed in a podcastL playlist), `config` (every tracked JSON parses;
-in `src/config/feeds.json` the ids, playlistIds and UUID `playlistGuid`s are unique, `piFeedId` is a
-positive integer, and `rssUrl` and `playlistImageUrl` hold no `& < > " '`), `secrets` (a secret name in
+`<podcast:medium>`, and no source-feed in a podcastL playlist; then a playlist that `generateMusicLXML`
+builds from the fixed feed config below, with `&` in `rssUrl`, `playlistImageUrl` and the show link:
+`<link>`, the source-feed text, `<image><url>` and the track's `feedURL` back as written), `config`
+(every tracked JSON parses; in `src/config/feeds.json` the ids, playlistIds and UUID `playlistGuid`s are
+unique, `piFeedId` is a positive integer, and `rssUrl` and `playlistImageUrl` are http(s) URLs with no
+space and no `< > " '`; `&` passes since 2026-11-29; the same check runs on two fixed configs in
+`checks.sh`: the one with `&` in its URLs must pass, and each case of the other must give exactly the
+one problem it names), `secrets` (a secret name in
 `config*.json`, `src/config/*.json`, the tracked `.env` and `env.example` holds `""` or a
 `your_*_here` placeholder only; no GitHub token, nsec, PEM key, Hive WIF key or literal PI key in any
 tracked text file; it prints names, never values), `workflows` (YAML parses with ruby's Psych; jobs
@@ -175,10 +180,11 @@ had Node 22 and no ruby on 2026-11-28, so the gate fails there at `deps`: run it
 `pull_request` only, so the bot's daily push of `src/config/feeds.json` to `main` starts no check.
 `main` has no branch protection: do not make the check a required one, or the bot's push fails.
 `checks.sh` reads `feeds.json` only for its form, never its dates or last-episode guids. A bot commit
-that adds a feed from `FEEDS.md` with an `&` in its `rssUrl` makes the `config` step fail on `main`.
-That rule dates from before 2026-11-28, when `generateMusicLXML` wrote `rssUrl`, `playlistImageUrl`
-and the show's own `<link>` without escaping. The generator escapes them now, so the rule is stricter
-than it needs to be; dropping it is a change to `checks.sh` (escalate list).
+that adds a feed from `FEEDS.md` with an `&` in its `rssUrl` passes the `config` step. Until
+2026-11-29 it failed there (Chad: "relax the & rule"): the rule dated from before #25 (2026-11-28),
+when `generateMusicLXML` wrote `rssUrl`, `playlistImageUrl` and the show's own `<link>` without
+escaping. A space, `<`, `>`, `"` or `'` in either URL still fails the step. `'` is legal in a URL and
+stays refused as before; dropping it is a change to `checks.sh` (escalate list).
 
 **A merge to `main` is a production change.** The next scheduled run (07:00 UTC, which GitHub starts
 hours late) or a `workflow_dispatch` runs the merged code with the `TOKEN` secret: it rewrites the
@@ -188,13 +194,28 @@ sets no flag:
 
 - `.github/workflows/`: the schedule, the secrets the job gets and its push to `main` (the route sets
   the `deploy` flag).
-- `scripts/daily-update.js` and the code it calls: what gets published, and when a build refuses (on
-  2026-10-24 a build with no RSS pairs pushed flowgnar with 0 of its 256 tracks, #19).
 - A hand edit of `src/config/feeds.json`: a new `rssUrl` is a new fetch target, and a `playlistGuid`
   is a playlist's identity in Podcast Index (never change one, #7).
 - `PUBLISHER_FEED`, the `<podcast:guid>` constants of the two aggregators, and `piFeedId` values.
 - `package.json` and `package-lock.json`: the job runs `npm ci` with install scripts.
 - `checks.sh`, `checks.yml` and the `review-routes` block below.
+
+**The code that the daily job runs merges on APPROVE** (Chad, 2026-11-29: "let the gate merge it").
+`scripts/daily-update.js` and the code it calls (the generator, the two aggregators, `GitHubSync.js`,
+`PodPing.js`, `PodcastIndexNotify.js`) left the list above on that day: PR #25 was escalated with no
+defect, only because of that item. The constants and values in the list stay on it, although they live
+in that code. The approver's own list (`vibe-kit/agents/approver.md`) still escalates workflows,
+dependencies, schemas and `checks.sh`. That code decides what gets published and when a build refuses,
+so the reviewers demand two things of a change to it, and report each missing one as a finding that
+the builder fixes:
+
+- A test that pins the generated XML: the same bytes for today's values, or a test of the intended
+  change. `generateMusicLXML writes a value with no special character as it is` in
+  `src/services/xmlEscaping.test.js` pins the URL lines this way.
+- The guard that a build with 0 tracks never publishes, with its tests passing: `a raw RSS that lists
+  no tracks at all publishes nothing` and `a failed raw-RSS fetch publishes nothing` in
+  `src/services/RSSPlaylistGenerator.test.js`. On 2026-10-24 a build that found no RSS pairs pushed
+  `flowgnar-music-playlist` with 0 of its 256 tracks (#19).
 
 Hot spots in `git log` (the bot's `Auto-update` commits left out): `RSSPlaylistGenerator.js` (the
 stable guid #7, the publisher back-link #16, preserved tracks #19, `&` escaped once),
