@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RSSPlaylistGenerator } from './RSSPlaylistGenerator.js';
@@ -115,6 +115,13 @@ test('generateMusicLXML writes a value with no special character as it is', () =
   assert.match(xml, new RegExp(`\\n {6}<podcast:remoteItem feedGuid="${SHOW_GUID}" feedURL="https://feed\\.homegrownhits\\.xyz/feed\\.xml" itemGuid="track-1"/>\\n`));
 });
 
+test('generateMusicLXML writes a link that rss-parser gives as an object, and does not throw', () => {
+  const feed = { link: { _: LINK, $: { rel: 'alternate' } }, items: [{ title: 'Episode 1', remoteItem: { feedGuid: SHOW_GUID, itemGuid: 'track-1' } }] };
+  const xml = new RSSPlaylistGenerator({}).generateMusicLXML(feed, hostileFeedConfig());
+
+  assert.equal(textOf(channelOf(xml), 'link'), String(feed.link));
+});
+
 test('the daily discovery reads back the source feed and the image URL that generateMusicLXML wrote', () => {
   const feed = { link: LINK, items: [{ title: 'Episode 1', remoteItem: { feedGuid: SHOW_GUID, itemGuid: 'track-1' } }] };
   const xml = new RSSPlaylistGenerator({}).generateMusicLXML(feed, hostileFeedConfig());
@@ -145,17 +152,22 @@ const server = createServer((req, res) => {
   res.statusCode = req.url === '/feed.xml' ? 200 : 404;
   res.end(req.url === '/feed.xml' ? RAW_RSS : '');
 });
+// The local copies each build writes; deleted when the tests end.
+const playlistsDirs = [];
 before(() => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)));
 after(() => {
+  for (const dir of playlistsDirs) rmSync(dir, { recursive: true, force: true });
   server.closeAllConnections();
   return new Promise((resolve) => server.close(resolve));
 });
 
 async function rebuild(published) {
   const pushed = [];
+  const playlistsDir = mkdtempSync(join(tmpdir(), 'escaping-'));
+  playlistsDirs.push(playlistsDir);
   const generator = new RSSPlaylistGenerator({
     enableGitHubSync: true,
-    playlistsDir: mkdtempSync(join(tmpdir(), 'escaping-')),
+    playlistsDir,
     podping: { enabled: false }
   });
   generator.parser = {

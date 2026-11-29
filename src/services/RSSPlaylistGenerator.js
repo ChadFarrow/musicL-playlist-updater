@@ -632,7 +632,10 @@ ${groupedOutput.join('\n')}
 
   escapeXml(text) {
     if (!text) return '';
-    return text
+    // String(): a value rss-parser gives as an object (a <link> with
+    // attributes) is written as text, as before it was escaped, and does not
+    // throw and stop the feed's build.
+    return String(text)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
