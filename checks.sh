@@ -659,7 +659,7 @@ for (const f of configs) {
   walk(j, "");
 }
 
-// Env files that git tracks (.env is tracked, with placeholders only).
+// Env files that git tracks (env.example is the template; .env is git-ignored).
 const envs = ls(".env", ".env.*", "env.example", "*.env");
 for (const f of envs) {
   readFileSync(f, "utf8").split("\n").forEach((line, i) => {
