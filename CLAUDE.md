@@ -160,7 +160,7 @@ http(s) URLs with no space and no `< > "`; `&` and `'` pass since 2026-11-29; th
 fixed configs in `checks.sh`: the one with `&` and `'` in its URLs must pass, and each case of the other
 must give exactly the one problem it names, with a case of its own for a space, `<`, `>` and `"` in
 each URL), `secrets` (a secret name in
-`config*.json`, `src/config/*.json`, the tracked `.env` and `env.example` holds `""` or a
+`config*.json`, `src/config/*.json` and `env.example` (and any tracked `.env*` file) holds `""` or a
 `your_*_here` placeholder only; no GitHub token, nsec, PEM key, Hive WIF key or literal PI key in any
 tracked text file; it prints names, never values), `workflows` (YAML parses with ruby's Psych; jobs
 and steps; each `uses:` names a version, not a branch; no `pull_request_target`; no secret in a
@@ -232,7 +232,7 @@ repo, because a camelCase name splits into other words (`RSSPlaylistGenerator.js
 `PodPing.js` gives `pod` and `ping`): `music-playlist-updater.js`, `scripts/daily-update.js`,
 `config-production.json`, `GitHubSync.js` and most services. The block adds every file that fetches a
 feed or a page, writes playlist XML, holds the GitHub token, sends a PodPing or a PI notify, the
-config, env and `.gitignore` files (`.gitignore` keeps `config.json` and `.env.local` out of git), the
+config, env and `.gitignore` files (`.gitignore` keeps `config.json`, `.env` and `.env.local` out of git), the
 playlist XML (V4V value blocks, the publisher feed) and the gate's own input. It has no ui or ux key:
 the repo has no page or template.
 

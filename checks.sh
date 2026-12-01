@@ -76,7 +76,7 @@
 #                 case each) must give exactly the one error it names, so a
 #                 check that stops working FAILS here.
 #      secrets    no secret in a tracked file. In config*.json, src/config/*.json,
-#                 the tracked .env and env.example, a key or name that holds a
+#                 env.example and any tracked .env* file, a key or name that holds a
 #                 secret (token, secret, password, bearer, api key, private or
 #                 posting key, nsec, webhook) must be empty or a your_*_here
 #                 placeholder. In every tracked text file but package-lock.json:
@@ -659,7 +659,7 @@ for (const f of configs) {
   walk(j, "");
 }
 
-// Env files that git tracks (.env is tracked, with placeholders only).
+// Env files that git tracks (env.example is the template; .env is git-ignored).
 const envs = ls(".env", ".env.*", "env.example", "*.env");
 for (const f of envs) {
   readFileSync(f, "utf8").split("\n").forEach((line, i) => {
