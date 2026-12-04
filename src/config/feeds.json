@@ -12,8 +12,8 @@
       "playlistAuthor": "ChadFarrow",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/HGH-playlist-art.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:32.856Z",
-      "lastEpisodeGuid": "c9fefc84-39eb-4dfc-8205-e5c75479c9a2",
+      "lastChecked": "2026-12-04T15:41:09.703Z",
+      "lastEpisodeGuid": "8b17deeb-b0a4-4f0a-bbfd-300df5cc732b",
       "checkIntervalMinutes": 1440
     },
     {
@@ -28,7 +28,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/ITDV-music-playlist.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:33.499Z",
+      "lastChecked": "2026-12-04T15:41:13.471Z",
       "lastEpisodeGuid": "d2d2806d-68ba-49d6-a12c-79a3b0576e24",
       "checkIntervalMinutes": 1440
     },
@@ -44,7 +44,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/IAM-music-playlist.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:33.189Z",
+      "lastChecked": "2026-12-04T15:41:12.935Z",
       "lastEpisodeGuid": "933784bc-1711-4f69-a228-20370812ecaf",
       "checkIntervalMinutes": 1440
     },
@@ -60,7 +60,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/MMM-playlist-art.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:35.620Z",
+      "lastChecked": "2026-12-04T15:41:16.559Z",
       "lastEpisodeGuid": "3e9f0081-e782-44e0-9282-6531bb311ffb",
       "checkIntervalMinutes": 1440
     },
@@ -76,7 +76,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/MMT-playlist-art.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:35.865Z",
+      "lastChecked": "2026-12-04T15:41:16.952Z",
       "lastEpisodeGuid": "13c170a1-e33c-4042-8285-6b3226ea3ceb",
       "checkIntervalMinutes": 1440
     },
@@ -92,7 +92,7 @@
       "playlistAuthor": "Auto musicL Maker",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/SAS-playlist-art%20.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:36.265Z",
+      "lastChecked": "2026-12-04T15:41:17.986Z",
       "lastEpisodeGuid": "9e4cf05d-4330-47e9-93cc-121b569a8db3",
       "checkIntervalMinutes": 1440
     },
@@ -108,7 +108,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/b4ts-playlist-art.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:36.585Z",
+      "lastChecked": "2026-12-04T15:41:18.889Z",
       "lastEpisodeGuid": "ad852eab-c448-429a-ae0c-f436499759e5",
       "checkIntervalMinutes": 1440
     },
@@ -124,7 +124,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/flowgnar-playlist-art.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:38.293Z",
+      "lastChecked": "2026-12-04T15:41:20.164Z",
       "lastEpisodeGuid": "Oncetold-20800308",
       "checkIntervalMinutes": 1440
     },
@@ -140,7 +140,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/UpBEATs-music-playlist.webp",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:38.555Z",
+      "lastChecked": "2026-12-04T15:41:20.614Z",
       "lastEpisodeGuid": "079ddab3-79c3-4876-bf7e-a78424de56af",
       "checkIntervalMinutes": 1440
     },
@@ -157,7 +157,7 @@
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/refs/heads/main/docs/LT-music-playlist.png",
       "enabled": true,
       "checkIntervalMinutes": 1440,
-      "lastChecked": "2026-12-03T08:42:33.906Z",
+      "lastChecked": "2026-12-04T15:41:14.180Z",
       "lastEpisodeGuid": "63909310-a822-4275-b613-03aab65b7018"
     },
     {
@@ -172,7 +172,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/TFT-playlist-art.png",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:36.311Z",
+      "lastChecked": "2026-12-04T15:41:18.291Z",
       "lastEpisodeGuid": "f1b04a19-bbef-4931-8e08-13d140910df9",
       "checkIntervalMinutes": 1440
     },
@@ -187,7 +187,7 @@
       "playlistAuthor": "ChadF",
       "playlistImageUrl": "https://raw.githubusercontent.com/ChadFarrow/chadf-musicl-playlists/main/docs/OBSH-playlist-art.jpg",
       "enabled": true,
-      "lastChecked": "2026-12-03T08:42:35.973Z",
+      "lastChecked": "2026-12-04T15:41:17.372Z",
       "lastEpisodeGuid": "e52bb47e-c427-42e4-a839-f44ef6bb632a",
       "checkIntervalMinutes": 1440
     }
