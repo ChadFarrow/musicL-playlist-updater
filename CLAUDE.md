@@ -175,7 +175,8 @@ the legacy `<item>` form; the `xml` step names it and checks only its form, so a
 with an `<item>` fails. `.github/workflows/checks.yml` runs the same file on every PR to `main` and
 to `ui-batch`. A new worktree needs `npm ci` before the gate, and the machine needs Node 24 and
 `ruby` on `PATH` (macOS has `/usr/bin/ruby`, and the GitHub runner has ruby). The Ubuntu sandbox
-had Node 22 and no ruby on 2026-11-28, so the gate fails there at `deps`: run it on the Mac mini.
+had Node 22 and no ruby on 2026-11-28; on 2026-12-10 it had Node 24.22.3 and `/usr/bin/ruby`, and the
+gate passed there.
 
 **The scheduled job does not wait for the gate.** It never runs `checks.sh`, and `checks.yml` runs on
 `pull_request` only, so the bot's daily push of `src/config/feeds.json` to `main` starts no check.
