@@ -481,16 +481,20 @@ test('the generator looks up URLs only when its caller asks', () => {
   assert.ok(new RSSPlaylistGenerator({ lookupFeedUrls: true }).feedUrlResolver instanceof FeedUrlResolver);
 });
 
-test('feedUrlsByGuid reads feedUrl or feedURL from any remoteItem, decoded, encoded, the first one winning', () => {
+test('feedUrlsByGuid reads feedUrl or feedURL from any remoteItem, decoded, encoded, the first one winning, a quote of the other kind kept', () => {
   const xml = `<podcast:remoteItem feedGuid="g1" feedUrl="https://a.example/x?a=1&amp;b=2"/>
     <podcast:remoteItem itemGuid="i" feedURL="https://b.example/My Album.xml"
       feedGuid="g2"/>
     <podcast:remoteItem feedGuid="g1" feedUrl="https://second.example/x"/>
     <podcast:remoteItem feedGuid="g3" feedUrl="ftp://c.example/x"/>
-    <podcast:remoteItem feedGuid="g4"/>`;
+    <podcast:remoteItem feedGuid="g4"/>
+    <podcast:remoteItem feedGuid="g5" feedUrl="https://d.example/it's here.xml"/>
+    <podcast:remoteItem feedGuid='g6' feedUrl='https://e.example/say "hi".xml'/>`;
   assert.deepEqual([...feedUrlsByGuid(xml)], [
     ['g1', 'https://a.example/x?a=1&b=2'],
-    ['g2', 'https://b.example/My%20Album.xml']
+    ['g2', 'https://b.example/My%20Album.xml'],
+    ['g5', "https://d.example/it's%20here.xml"],
+    ['g6', 'https://e.example/say%20%22hi%22.xml']
   ]);
   assert.equal(feedUrlsByGuid(null).size, 0);
 });

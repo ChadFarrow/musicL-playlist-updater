@@ -76,8 +76,9 @@ export function feedUrlsByGuid(xml) {
   const urls = new Map();
   if (!xml || typeof xml !== 'string') return urls;
   for (const [tag] of xml.matchAll(/<podcast:remoteItem\b[^>]*>/gi)) {
-    const guid = tag.match(/\bfeedGuid=["']([^"']+)["']/i)?.[1];
-    const url = tag.match(/\bfeedUrl=["']([^"']+)["']/i)?.[1];
+    // The closing quote is the opening one: a URL in "…" may hold a "'".
+    const guid = tag.match(/\bfeedGuid=(["'])(.+?)\1/i)?.[2];
+    const url = tag.match(/\bfeedUrl=(["'])(.+?)\1/i)?.[2];
     if (!guid || !url) continue;
     const key = decodeXmlEntities(guid);
     const clean = cleanFeedUrl(decodeXmlEntities(url));

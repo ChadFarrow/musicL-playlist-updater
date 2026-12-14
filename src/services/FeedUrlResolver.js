@@ -26,6 +26,7 @@ export const FEED_LOOKUP_BATCH = 100;
 const GAP_MS = 2100;
 const RETRY_AFTER_CAP_MS = 65_000;
 const TIMEOUT_MS = 30_000;
+const MAX_ANSWER_BYTES = 10 * 1024 * 1024;
 
 /**
  * The URL as a raw value with what is not legal in a URL percent-encoded, or
@@ -57,6 +58,10 @@ async function axiosPost(endpoint, body) {
   const res = await axios.post(endpoint, body, {
     headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/json' },
     timeout: TIMEOUT_MS,
+    // The answer is JSON from one fixed host: no redirect (a 307 would send
+    // the body on), and no answer larger than any 100-feed answer can be.
+    maxRedirects: 0,
+    maxContentLength: MAX_ANSWER_BYTES,
     validateStatus: () => true
   });
   return { status: res.status, data: res.data, retryAfter: res.headers?.['retry-after'] };

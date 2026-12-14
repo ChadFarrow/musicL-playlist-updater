@@ -124,10 +124,16 @@ test('requests are spaced at least gapMs apart, to stay under the route\'s 30 a 
 // The real request, to a local server: method, body, User-Agent and a timeout.
 const seen = [];
 const server = createServer((req, res) => {
+  if (req.url === '/redirect') {
+    res.statusCode = 307;
+    res.setHeader('Location', '/elsewhere');
+    res.end();
+    return;
+  }
   let body = '';
   req.on('data', (chunk) => { body += chunk; });
   req.on('end', () => {
-    seen.push({ method: req.method, userAgent: req.headers['user-agent'], type: req.headers['content-type'], body: JSON.parse(body) });
+    seen.push({ path: req.url, method: req.method, userAgent: req.headers['user-agent'], type: req.headers['content-type'], body: JSON.parse(body) });
     const { guids } = JSON.parse(body);
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ podcasts: Object.fromEntries(guids.map((g) => [g, { url: urlOf(g), title: 'x' }])) }));
@@ -139,9 +145,17 @@ after(() => {
   return new Promise((resolve) => server.close(resolve));
 });
 
+test('a redirect is not followed: the run keeps the URLs it has', async () => {
+  const endpoint = `http://127.0.0.1:${server.address().port}/redirect`;
+  const resolver = new FeedUrlResolver({ endpoint, gapMs: 0 });
+  assert.equal((await resolver.resolve([guid(5)])).size, 0);
+  assert.equal(resolver.down, true);
+  assert.ok(!seen.some((r) => r.path === '/elsewhere'), 'the body was not sent on');
+});
+
 test('the request is a JSON POST of the guids with the shared User-Agent', async () => {
   const endpoint = `http://127.0.0.1:${server.address().port}/api/by-guid/batch`;
   const found = await new FeedUrlResolver({ endpoint, gapMs: 0 }).resolve([guid(1), guid(2)]);
   assert.equal(found.get(guid(2)), urlOf(guid(2)));
-  assert.deepEqual(seen, [{ method: 'POST', userAgent: USER_AGENT, type: 'application/json', body: { guids: [guid(1), guid(2)] } }]);
+  assert.deepEqual(seen.filter((r) => r.path === '/api/by-guid/batch'), [{ path: '/api/by-guid/batch', method: 'POST', userAgent: USER_AGENT, type: 'application/json', body: { guids: [guid(1), guid(2)] } }]);
 });
