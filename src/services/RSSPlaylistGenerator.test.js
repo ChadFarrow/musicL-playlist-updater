@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { RSSPlaylistGenerator, stablePlaylistGuid, PUBLISHER_FEED } from './RSSPlaylistGenerator.js';
+import { RSSPlaylistGenerator, stablePlaylistGuid, PUBLISHER_FEED, remoteItemLine, feedUrlsByGuid } from './RSSPlaylistGenerator.js';
+import { FeedUrlResolver } from './FeedUrlResolver.js';
 import { USER_AGENT } from '../utils/userAgent.js';
 
 // Header of docs/HGH-music-playlist.xml as published 2026-10-23 19:28 UTC, when
@@ -351,4 +352,149 @@ test('a raw RSS that lists no tracks at all publishes nothing', async () => {
     .generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/error-page.xml') }));
   assert.equal(result.success, false);
   assert.deepEqual(pushed, []);
+});
+
+// Each song line names its album's feed URL in `feedUrl` (Chad, 2026-12-14), so
+// an app need not look it up. The show's own remoteItem gives it first, then
+// the lookup, then the published playlist; a song with none keeps its old line.
+const ALBUM_A = 'ac746d09-7c3b-5bcd-b28a-f12d6456ca8f'; // the show's feed names its URL
+const ALBUM_B = '009d6a63-0008-5525-83a0-96de6550ae0a'; // the lookup finds it
+const ALBUM_C = '0037e6a4-304f-5f8b-a589-d0f93850e267'; // nobody has a URL
+const TRACK_B = '7f1c0e2a-1b2c-4d3e-8f4a-5b6c7d8e9f01';
+const TRACK_C = '8a2d1f3b-2c3d-4e5f-9a0b-6c7d8e9fa012';
+const URL_A = 'https://feeds.example.com/a.xml?artist=1&album=2';
+const URL_B = 'https://feeds.example.com/b.xml';
+FEEDS.set('/urls.xml', `<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
+  <title>Homegrown Hits</title>
+  <item><title>Homegrown Hits - Episode 155</title><guid>episode-155</guid>
+    <podcast:valueTimeSplit startTime="60" duration="200" remotePercentage="90">
+      <podcast:remoteItem itemGuid="${OLD_TRACK}" feedGuid="${ALBUM_A}"
+        feedUrl="https://feeds.example.com/a.xml?artist=1&amp;album=2"/>
+    </podcast:valueTimeSplit>
+    <podcast:valueTimeSplit startTime="260" duration="200" remotePercentage="90">
+      <podcast:remoteItem feedGuid="${ALBUM_B}" itemGuid="${TRACK_B}"/>
+    </podcast:valueTimeSplit>
+    <podcast:valueTimeSplit startTime="460" duration="200" remotePercentage="90">
+      <podcast:remoteItem feedGuid="${ALBUM_C}" itemGuid="${TRACK_C}"/>
+    </podcast:valueTimeSplit>
+  </item>
+</channel></rss>`);
+
+const LINE_A = `      <podcast:remoteItem feedGuid="${ALBUM_A}" feedUrl="https://feeds.example.com/a.xml?artist=1&amp;album=2" itemGuid="${OLD_TRACK}"/>`;
+const LINE_B = `      <podcast:remoteItem feedGuid="${ALBUM_B}" feedUrl="${URL_B}" itemGuid="${TRACK_B}"/>`;
+const LINE_C = `      <podcast:remoteItem feedGuid="${ALBUM_C}" itemGuid="${TRACK_C}"/>`;
+
+// A resolver that answers from `urls` and records what it was asked.
+function stubResolver(urls) {
+  const asked = [];
+  return {
+    asked,
+    resolve: async (guids) => {
+      asked.push(guids);
+      return new Map(guids.filter((g) => urls[g]).map((g) => [g, urls[g]]));
+    }
+  };
+}
+
+function trackLines(xml) {
+  return xml.split('\n').filter((line) => /<podcast:remoteItem[^>]*itemGuid=/.test(line));
+}
+
+test('remoteItemLine puts feedUrl between the guids, escaped once, and writes no feedUrl without one', () => {
+  assert.equal(remoteItemLine('g', 'i'), '      <podcast:remoteItem feedGuid="g" itemGuid="i"/>');
+  assert.equal(remoteItemLine('g', 'i', null), '      <podcast:remoteItem feedGuid="g" itemGuid="i"/>');
+  assert.equal(remoteItemLine(ALBUM_A, OLD_TRACK, URL_A), LINE_A);
+});
+
+test('a build with no URL anywhere writes each track line as before, feedGuid and itemGuid only', async () => {
+  const pushed = [];
+  const generator = generatorReading(PUBLISHED, pushed);
+  generator.feedUrlResolver = stubResolver({});
+  await generator.generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID }));
+  assert.deepEqual(trackLines(pushed[0]), [
+    `      <podcast:remoteItem feedGuid="${ALBUM_A}" itemGuid="${OLD_TRACK}"/>`
+  ]);
+});
+
+test('each track gets its album URL: the show\'s own first, then the lookup; a track with none stays', async () => {
+  const pushed = [];
+  const generator = generatorReading(PUBLISHED, pushed);
+  const resolver = stubResolver({ [ALBUM_A]: 'https://wrong.example.com/a.xml', [ALBUM_B]: URL_B });
+  generator.feedUrlResolver = resolver;
+  const result = await generator.generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/urls.xml') }));
+  assert.equal(result.success, true);
+  assert.deepEqual(trackLines(pushed[0]), [LINE_A, LINE_B, LINE_C]);
+  // The show already named album A, so only B and C were looked up.
+  assert.deepEqual(resolver.asked, [[ALBUM_B, ALBUM_C]]);
+});
+
+test('three rebuilds give the same track lines, with "&" in a URL escaped once', async () => {
+  const pushed = [];
+  const generator = generatorReading(PUBLISHED, pushed);
+  generator.feedUrlResolver = stubResolver({ [ALBUM_B]: URL_B });
+  generator.githubSync.getFileContent = async () => pushed.at(-1) ?? PUBLISHED;
+  const config = feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/urls.xml') });
+  for (let i = 0; i < 3; i += 1) await generator.generatePlaylistFromRSS(config);
+  const body = (xml) => xml.replace(/<(pubDate|lastBuildDate)>[^<]*<\/\1>/g, '');
+  assert.equal(body(pushed[1]), body(pushed[0]));
+  assert.equal(body(pushed[2]), body(pushed[0]));
+  assert.deepEqual(trackLines(pushed[2]), [LINE_A, LINE_B, LINE_C]);
+  assert.doesNotMatch(pushed[2], /&amp;amp;/);
+  assert.doesNotMatch(pushed[2], /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/);
+});
+
+test('a lookup outage keeps every track, and the URLs the published playlist had', async () => {
+  const published = PUBLISHED.replace('  </channel>', `${LINE_B}\n  </channel>`);
+  for (const resolver of [
+    // A resolver that throws, and the real one when every request fails or is refused.
+    { resolve: async () => { throw new Error('boom'); } },
+    new FeedUrlResolver({ post: async () => { throw new Error('ECONNREFUSED'); }, gapMs: 0 }),
+    new FeedUrlResolver({ post: async () => ({ status: 429, retryAfter: '1' }), gapMs: 0, sleep: async () => {} }),
+    new FeedUrlResolver({ post: async () => ({ status: 200, data: { podcasts: {} } }), gapMs: 0 })
+  ]) {
+    const pushed = [];
+    const generator = generatorReading(published, pushed);
+    generator.feedUrlResolver = resolver;
+    const result = await generator.generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/urls.xml') }));
+    assert.equal(result.success, true);
+    assert.deepEqual(trackLines(pushed[0]), [LINE_A, LINE_B, LINE_C]);
+  }
+});
+
+test('a preserved track gets its album URL too', async () => {
+  const pushed = [];
+  const generator = generatorReading(PUBLISHED, pushed, [EPISODE_156]);
+  generator.feedUrlResolver = stubResolver({ [ALBUM_A]: URL_A });
+  await generator.generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/episode-156.xml') }));
+  assert.deepEqual(episodesAndTracks(pushed[0]), [
+    'episode: Homegrown Hits - Episode 156', `track: ${NEW_TRACK}`,
+    'episode: Homegrown Hits - Episode 155', `track: ${OLD_TRACK}`
+  ]);
+  assert.deepEqual(trackLines(pushed[0]), [
+    LINE_A.replace(OLD_TRACK, NEW_TRACK),
+    LINE_A
+  ]);
+});
+
+test('the generator looks up URLs only when its caller asks', () => {
+  assert.equal(new RSSPlaylistGenerator({}).feedUrlResolver, null);
+  assert.ok(new RSSPlaylistGenerator({ lookupFeedUrls: true }).feedUrlResolver instanceof FeedUrlResolver);
+});
+
+test('feedUrlsByGuid reads feedUrl or feedURL from any remoteItem, decoded, encoded, the first one winning, a quote of the other kind kept', () => {
+  const xml = `<podcast:remoteItem feedGuid="g1" feedUrl="https://a.example/x?a=1&amp;b=2"/>
+    <podcast:remoteItem itemGuid="i" feedURL="https://b.example/My Album.xml"
+      feedGuid="g2"/>
+    <podcast:remoteItem feedGuid="g1" feedUrl="https://second.example/x"/>
+    <podcast:remoteItem feedGuid="g3" feedUrl="ftp://c.example/x"/>
+    <podcast:remoteItem feedGuid="g4"/>
+    <podcast:remoteItem feedGuid="g5" feedUrl="https://d.example/it's here.xml"/>
+    <podcast:remoteItem feedGuid='g6' feedUrl='https://e.example/say "hi".xml'/>`;
+  assert.deepEqual([...feedUrlsByGuid(xml)], [
+    ['g1', 'https://a.example/x?a=1&b=2'],
+    ['g2', 'https://b.example/My%20Album.xml'],
+    ['g5', "https://d.example/it's%20here.xml"],
+    ['g6', 'https://e.example/say%20%22hi%22.xml']
+  ]);
+  assert.equal(feedUrlsByGuid(null).size, 0);
 });

@@ -6,7 +6,8 @@ import { join } from 'path';
 import { extractChannelGuid } from './SmallGroupPlaylistAggregator.js';
 import { notifyPodcastIndex } from './PodcastIndexNotify.js';
 import { USER_AGENT } from '../utils/userAgent.js';
-import { escapeXmlKeepingEntities } from '../utils/xml.js';
+import { escapeXml, escapeXmlKeepingEntities, decodeXmlEntities } from '../utils/xml.js';
+import { FeedUrlResolver, cleanFeedUrl } from './FeedUrlResolver.js';
 
 /**
  * The <podcast:guid> a musicL playlist is published under. It is the feed's
@@ -56,10 +57,34 @@ export const PUBLISHER_FEED = Object.freeze({
 /**
  * One track line, from guids a regex read out of the raw RSS or the published
  * playlist. Those values are XML text already, so only what is not valid XML
- * yet is escaped, and a valid value is written as it was read.
+ * yet is escaped, and a valid value is written as it was read. `feedUrl` is a
+ * raw URL (cleanFeedUrl), so it is escaped once; it goes between the two guids,
+ * as in the spec's examples and the other ChadF playlists.
  */
-function remoteItemLine(feedGuid, itemGuid) {
-  return `      <podcast:remoteItem feedGuid="${escapeXmlKeepingEntities(feedGuid)}" itemGuid="${escapeXmlKeepingEntities(itemGuid)}"/>`;
+export function remoteItemLine(feedGuid, itemGuid, feedUrl = null) {
+  const url = feedUrl ? ` feedUrl="${escapeXml(feedUrl)}"` : '';
+  return `      <podcast:remoteItem feedGuid="${escapeXmlKeepingEntities(feedGuid)}"${url} itemGuid="${escapeXmlKeepingEntities(itemGuid)}"/>`;
+}
+
+/**
+ * feedGuid -> raw feed URL, from every <podcast:remoteItem> in `xml` that
+ * names both (`feedUrl`, or `feedURL` as some hosts write it). Both are
+ * decoded, so the key matches a decoded guid and the URL is escaped once when
+ * written. The first good URL for a guid wins.
+ */
+export function feedUrlsByGuid(xml) {
+  const urls = new Map();
+  if (!xml || typeof xml !== 'string') return urls;
+  for (const [tag] of xml.matchAll(/<podcast:remoteItem\b[^>]*>/gi)) {
+    // The closing quote is the opening one: a URL in "…" may hold a "'".
+    const guid = tag.match(/\bfeedGuid=(["'])(.+?)\1/i)?.[2];
+    const url = tag.match(/\bfeedUrl=(["'])(.+?)\1/i)?.[2];
+    if (!guid || !url) continue;
+    const key = decodeXmlEntities(guid);
+    const clean = cleanFeedUrl(decodeXmlEntities(url));
+    if (clean && !urls.has(key)) urls.set(key, clean);
+  }
+  return urls;
 }
 
 export class RSSPlaylistGenerator {
@@ -80,6 +105,10 @@ export class RSSPlaylistGenerator {
     this.githubSync = null;
     this.podping = null;
     this.notifyIndex = notifyPodcastIndex;
+    // Looks up the feedUrl of a song the source feed names by guid only. Off
+    // unless the caller asks (daily-update, the CLI), so a test never reaches
+    // the network; one resolver serves every playlist of a run.
+    this.feedUrlResolver = config.lookupFeedUrls ? new FeedUrlResolver() : null;
   }
 
   async initializePodPing() {
@@ -305,6 +334,8 @@ export class RSSPlaylistGenerator {
           // Add track from RSS feed
           allRemoteItems.push({
             xml: remoteItemLine(pair.feedGuid, pair.itemGuid),
+            feedGuid: pair.feedGuid,
+            itemGuid: pair.itemGuid,
             episodeTitle: episodeTitle,
             episodeIndex: pair.episodeIndex
           });
@@ -349,6 +380,8 @@ export class RSSPlaylistGenerator {
                 }
                 allRemoteItems.push({
                   xml: normalizedXml,
+                  feedGuid: existingItem.feedGuid,
+                  itemGuid: existingItem.itemGuid,
                   episodeTitle: null,  // Standalone items don't have episode context
                   episodeIndex: -1
                 });
@@ -357,6 +390,8 @@ export class RSSPlaylistGenerator {
               } else {
                 allRemoteItems.push({
                   xml: remoteItemLine(pairFeedGuid, pairItemGuid),
+                  feedGuid: pairFeedGuid,
+                  itemGuid: pairItemGuid,
                   episodeTitle: null,
                   episodeIndex: -1
                 });
@@ -413,6 +448,8 @@ export class RSSPlaylistGenerator {
             }
             allRemoteItems.push({
               xml: normalizedXml,
+              feedGuid: existingItem.feedGuid,
+              itemGuid: existingItem.itemGuid,
               // The episode it was published under; generateMusicLXML writes the
               // episodes no longer in the feed after the feed's own
               episodeTitle: existingItem.episodeTitle || 'Preserved Tracks',
@@ -431,6 +468,8 @@ export class RSSPlaylistGenerator {
         logger.warn(`No tracks found for playlist ${feedConfig.playlistId}`);
         return { success: false, error: 'No tracks found in playlist or RSS feed' };
       }
+
+      await this.addFeedUrls(allRemoteItems, rssXml, existingContent, feedConfig.playlistId);
 
       // Generate musicL playlist XML (always remoteItem-only format)
       const playlistXML = this.generateMusicLXML(feed, feedConfig, allRemoteItems);
@@ -508,6 +547,41 @@ export class RSSPlaylistGenerator {
         errorStack: error.stack
       };
     }
+  }
+
+  /**
+   * Puts the album's feedUrl on each track line that will be written. The URL
+   * comes from the source show's own remoteItem for that feedGuid, else from
+   * the lookup, else from the published playlist (so an outage keeps the URLs
+   * a line had). A track with no URL keeps its line as it was, feedGuid only:
+   * no song is ever dropped for a missing URL. Never throws.
+   */
+  async addFeedUrls(items, rssXml, publishedXml, playlistId) {
+    const written = items.filter((item) => item.episodeTitle && item.feedGuid && item.itemGuid);
+    const fromSource = feedUrlsByGuid(rssXml);
+    const fromPublished = feedUrlsByGuid(publishedXml);
+    const guids = [...new Set(written.map((item) => decodeXmlEntities(item.feedGuid)))];
+    let fromLookup = new Map();
+    const toAsk = guids.filter((guid) => !fromSource.has(guid));
+    if (this.feedUrlResolver && toAsk.length > 0) {
+      try {
+        fromLookup = await this.feedUrlResolver.resolve(toAsk);
+      } catch (error) {
+        logger.warn(`Feed URL lookup failed for ${playlistId}: ${error.message}`);
+      }
+    }
+    const counts = { source: 0, lookup: 0, published: 0, none: 0 };
+    for (const item of written) {
+      const guid = decodeXmlEntities(item.feedGuid);
+      const [from, url] = fromSource.has(guid) ? ['source', fromSource.get(guid)]
+        : fromLookup.has(guid) ? ['lookup', fromLookup.get(guid)]
+          : fromPublished.has(guid) ? ['published', fromPublished.get(guid)]
+            : ['none', null];
+      counts[from] += 1;
+      if (url) item.xml = remoteItemLine(item.feedGuid, item.itemGuid, url);
+    }
+    logger.info(`feedUrl on ${written.length - counts.none} of ${written.length} tracks of ${playlistId} (source feed ${counts.source}, lookup ${counts.lookup}, published ${counts.published}); ${guids.length} feeds`);
+    return counts;
   }
 
   generateMusicLXML(feed, feedConfig, remoteItemsArray = null) {
