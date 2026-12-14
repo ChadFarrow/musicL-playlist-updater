@@ -82,6 +82,9 @@ const fullConfig = {
   
   // PodPing pusher (msp-podping-service) - environment variables first, then config
   podping: podpingConfigFrom(config),
+
+  // Look up each song's feedUrl when its show's feed has none (RSSPlaylistGenerator.addFeedUrls)
+  lookupFeedUrls: true,
   
   // Logging
   logLevel: config.logging?.level || 'info'

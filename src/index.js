@@ -42,6 +42,8 @@ class MusicLPlaylistUpdater {
       githubRepoName: config.github?.repoName || 'chadf-musicl-playlists',
       githubRepoBranch: config.github?.repoBranch || 'main',
       enableGitHubSync: config.github?.enableSync || false,
+      // Look up each song's feedUrl when its show's feed has none
+      lookupFeedUrls: true,
       
       // Monitor mode
       monitorMode: this.getMonitorMode(),
