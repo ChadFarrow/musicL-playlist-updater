@@ -9,13 +9,14 @@
  * - Podcast Index has no feed for the old GUID,
  * - the current feed is in Podcast Index and its live XML holds the item GUID,
  * - the show's own chapter or notes (or, for "Yellow", the page of the boosted
- *   track) name the song or the artist.
+ *   track) name the song or the artist, for at least one play of it.
  * The candidates came from https://musicindex.org/?browse=guid-pairs. Nothing
  * reads that page at run time. Check a new row the same way before you add it.
  *
  * Left out, not proven: "Utah Snow" (IAM; Podcast Index has neither feed) and
- * the Fable song of Flow Gnar's "Tomorrow Not Guaranteed" (the show wrote a feed
- * GUID as the item GUID, so no feed has that item).
+ * the Fable song of Flow Gnar's "Tomorrow Not Guaranteed" (the show wrote the
+ * album's feed GUID as the item GUID, so no feed has that item; the two values
+ * swapped give "Samsara", but the show's notes say "War").
  */
 export const MOVED_SONGS = [
   {
