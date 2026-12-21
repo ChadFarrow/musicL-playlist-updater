@@ -498,3 +498,53 @@ test('feedUrlsByGuid reads feedUrl or feedURL from any remoteItem, decoded, enco
   ]);
   assert.equal(feedUrlsByGuid(null).size, 0);
 });
+
+// "Rule The World": Homegrown Hits 132 names The Doerfels' "Them" by a GUID the
+// album no longer has. src/config/movedSongs.js holds the proven current one.
+const THEM_OLD = 'e4ce7211-2982-5d6e-a20d-9ddd46bb893b';
+const THEM = 'b62cd990-782c-59b2-b894-be436e0d1774';
+const RULE_THE_WORLD = '9ac3be63-c9a3-4065-88fe-5f07006a1abe';
+const THEM_URL = 'https://www.doerfelverse.com/feeds/them.xml';
+const LINE_THEM = `      <podcast:remoteItem feedGuid="${THEM}" feedUrl="${THEM_URL}" itemGuid="${RULE_THE_WORLD}"/>`;
+const split = (feedGuid, itemGuid) => `<podcast:valueTimeSplit startTime="60" duration="200" remotePercentage="90">
+      <podcast:remoteItem feedGuid="${feedGuid}" feedUrl="https://dead.example.com/${feedGuid}.xml" itemGuid="${itemGuid}"/>
+    </podcast:valueTimeSplit>`;
+// Episode 156 names the song by the current GUID, Episode 155 by the old one,
+// with another song that nobody proved under the same old GUID.
+FEEDS.set('/moved.xml', `<rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>
+  <item><title>${EPISODE_156.title}</title>${split(ALBUM_B, TRACK_B)}
+    <podcast:valueTimeSplit startTime="300" duration="200" remotePercentage="90">
+      <podcast:remoteItem feedGuid="${THEM}" itemGuid="${RULE_THE_WORLD}"/>
+    </podcast:valueTimeSplit></item>
+  <item><title>${EPISODE_155.title}</title>${split(THEM_OLD, RULE_THE_WORLD)}${split(THEM_OLD, TRACK_C)}</item>
+</channel></rss>`);
+
+test('a song a show names by a proven old feed GUID gets the current one, in its place, on every rebuild', async () => {
+  const pushed = [];
+  const oldLine = `      <podcast:remoteItem feedGuid="${THEM_OLD}" itemGuid="${RULE_THE_WORLD}"/>`;
+  const published = PUBLISHED.replace('  </channel>', `${oldLine}\n  </channel>`);
+  const generator = generatorReading(published, pushed, [EPISODE_156, EPISODE_155]);
+  generator.feedUrlResolver = stubResolver({ [THEM]: THEM_URL });
+  generator.githubSync.getFileContent = async () => pushed.at(-1) ?? published;
+  const config = feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/moved.xml') });
+  for (let i = 0; i < 2; i += 1) await generator.generatePlaylistFromRSS(config);
+  assert.equal(pushed.length, 2);
+  for (const xml of pushed) {
+    // Both plays stay, one in each episode: a playlist lists every song played.
+    // The unproven song keeps the old GUID.
+    assert.deepEqual(trackLines(xml), [
+      `      <podcast:remoteItem feedGuid="${ALBUM_B}" feedUrl="https://dead.example.com/${ALBUM_B}.xml" itemGuid="${TRACK_B}"/>`,
+      LINE_THEM,
+      LINE_THEM,
+      `      <podcast:remoteItem feedGuid="${THEM_OLD}" feedUrl="https://dead.example.com/${THEM_OLD}.xml" itemGuid="${TRACK_C}"/>`
+    ]);
+  }
+});
+
+test('a preserved track gets the current feed GUID too, without the old album\'s URL', async () => {
+  const pushed = [];
+  const oldLine = `    <podcast:remoteItem feedGuid="${THEM_OLD}" feedUrl="https://dead.example.com/them.xml" itemGuid="${RULE_THE_WORLD}"/>`;
+  const generator = generatorReading(PUBLISHED.replace('  </channel>', `    <podcast:txt purpose="episode">Homegrown Hits - Episode 132</podcast:txt>\n${oldLine}\n  </channel>`), pushed, [EPISODE_156]);
+  await generator.generatePlaylistFromRSS(feedConfig({ playlistGuid: PI_GUID, rssUrl: served('/episode-156.xml') }));
+  assert.equal(trackLines(pushed[0]).at(-1), `      <podcast:remoteItem feedGuid="${THEM}" itemGuid="${RULE_THE_WORLD}"/>`);
+});

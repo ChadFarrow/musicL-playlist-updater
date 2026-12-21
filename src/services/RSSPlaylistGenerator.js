@@ -8,6 +8,7 @@ import { notifyPodcastIndex } from './PodcastIndexNotify.js';
 import { USER_AGENT } from '../utils/userAgent.js';
 import { escapeXml, escapeXmlKeepingEntities, decodeXmlEntities } from '../utils/xml.js';
 import { FeedUrlResolver, cleanFeedUrl } from './FeedUrlResolver.js';
+import { currentFeedGuid } from '../config/movedSongs.js';
 
 /**
  * The <podcast:guid> a musicL playlist is published under. It is the feed's
@@ -189,10 +190,13 @@ export class RSSPlaylistGenerator {
                   const itemGuidMatch = xml.match(/itemGuid=["']([^"']+)["']/);
                   const feedGuidMatch = xml.match(/feedGuid=["']([^"']+)["']/);
                   if (itemGuidMatch && feedGuidMatch) {
+                    const itemGuid = itemGuidMatch[1];
+                    const feedGuid = currentFeedGuid(feedGuidMatch[1], itemGuid);
                     const remoteItem = {
-                      itemGuid: itemGuidMatch[1],
-                      feedGuid: feedGuidMatch[1],
-                      xml: xml.trim(),
+                      itemGuid,
+                      feedGuid,
+                      // A moved song gets a new line: the old one may name the old album's feedUrl
+                      xml: feedGuid === feedGuidMatch[1] ? xml.trim() : remoteItemLine(feedGuid, itemGuid).trim(),
                       episodeTitle: markerTitle
                     };
                     existingRemoteItems.push(remoteItem);
@@ -267,7 +271,7 @@ export class RSSPlaylistGenerator {
               }
 
               allPairs.push({
-                feedGuid: pairFeedGuid,
+                feedGuid: currentFeedGuid(pairFeedGuid, pairItemGuid),
                 itemGuid: pairItemGuid,
                 startTime: startTime,
                 episodeIndex: episodeIndex,
