@@ -114,3 +114,15 @@ test('a published file that still names the API as source-feed is a change, so i
   assert.equal(repo.commits.length, 2);
   assert.doesNotMatch(repo.contents.get(PLAYLIST_PATH), /source-feed/);
 });
+
+test('a boost under a proven old feed GUID gets the current one, and is one entry with the same song under it', async () => {
+  // "Good Enough" by Nathan Abbott: the old GUID, and the current one.
+  const song = 'fe3f3da0-81e4-4b9a-b58d-b5ab5ad64d04';
+  const old = { podcast_guid: '385c4956-1e53-57b2-bf8f-977f737cc401', item_guid: song };
+  const current = { podcast_guid: 'cfcabfcf-fdf1-556b-8955-94d48dbb6dcb', item_guid: song };
+  const entry = (b) => `<podcast:remoteItem feedGuid="${b.podcast_guid}" itemGuid="${b.item_guid}"/>`;
+  const repo = fakeRepo({ [PLAYLIST_PATH]: `<rss><channel>${entry(old)}${entry(BOOSTS[1])}</channel></rss>` });
+  await aggregator([old, BOOSTS[0], current], repo).generate();
+  const entries = [...repo.contents.get(PLAYLIST_PATH).matchAll(/<podcast:remoteItem[^>]*>/g)].map((m) => m[0]);
+  assert.deepEqual(entries, [entry(current), entry(BOOSTS[0]), entry(BOOSTS[1])]);
+});

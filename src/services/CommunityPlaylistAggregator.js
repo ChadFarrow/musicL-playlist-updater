@@ -5,6 +5,7 @@ import { logger } from '../utils/logger.js';
 import { withRetry } from '../utils/retry.js';
 import { escapeXml, extractRemoteItems, sameApartFromBuildDates } from '../utils/xml.js';
 import { USER_AGENT } from '../utils/userAgent.js';
+import { currentFeedGuid } from '../config/movedSongs.js';
 
 /**
  * Aggregate the podcast episodes surfaced at localbitcoiners.com/feeds into ONE
@@ -112,8 +113,8 @@ export class CommunityPlaylistAggregator {
     const seen = new Set();
     let skipped = 0;
     for (const b of boosts) {
-      const feedGuid = (b.podcast_guid || '').trim();
       const itemGuid = (b.item_guid || '').trim();
+      const feedGuid = currentFeedGuid((b.podcast_guid || '').trim(), itemGuid);
       if (!feedGuid || !itemGuid) {
         skipped++;
         continue;
@@ -135,7 +136,8 @@ export class CommunityPlaylistAggregator {
         if (this.githubSync) {
           published = await this.githubSync.getFileContent(this.githubPath);
           if (published) {
-            for (const item of extractRemoteItems(published)) {
+            for (const { feedGuid, itemGuid } of extractRemoteItems(published)) {
+              const item = { feedGuid: currentFeedGuid(feedGuid, itemGuid), itemGuid };
               const key = `${item.feedGuid}::${item.itemGuid}`;
               if (seen.has(key)) continue;
               seen.add(key);
